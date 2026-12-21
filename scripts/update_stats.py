@@ -4,6 +4,7 @@ import json
 import math
 import os
 from pathlib import Path
+import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,8 +40,15 @@ def get_private_repo_count(login, token):
     req = urllib.request.Request('https://api.github.com/graphql',
         data=json.dumps({'query':PRIVATE_QUERY, 'variables':{'login':login}}).encode(),
         headers={'Authorization':f'Bearer {token}', 'Content-Type':'application/json', 'User-Agent':'monochrome-profile-stats'})
-    with urllib.request.urlopen(req, timeout=45) as res:
-        payload = json.load(res)
+    try:
+        with urllib.request.urlopen(req, timeout=45) as res:
+            payload = json.load(res)
+    except urllib.error.HTTPError as error:
+        # This metric is optional. A missing, expired, or under-scoped PAT must
+        # not prevent the public profile statistics from being refreshed.
+        if error.code in (401, 403):
+            return None
+        raise
     if payload.get('errors') or not payload.get('data', {}).get('user'):
         raise RuntimeError('Unable to retrieve private repository count')
     return payload['data']['user']['repositories']['totalCount']
